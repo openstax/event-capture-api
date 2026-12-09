@@ -181,7 +181,7 @@ RSpec.describe Api::V0::EventsController, type: :request do
       expect { post api_v0_events_path, params: attributes }.to raise_error(Kafka::Error)
     end
 
-    context 'when an interacted_element event has a number in target_attributes' do
+    context 'with interacted_element events encoded against the real schema' do
       let(:interacted) do
         {
           'type': 'org.openstax.ec.interacted_element_v1',
@@ -199,10 +199,21 @@ RSpec.describe Api::V0::EventsController, type: :request do
         }
       end
 
-      it 'encodes it against the real schema and sends it' do
+      it 'sends one with a number in target_attributes' do
         expect(KafkaClient).to receive(:async_produce).once.with(data: kind_of(String), topic: 'foo_topic')
 
         post api_v0_events_path, params: { events: [{ data: interacted }] }, as: :json
+
+        expect(response).to have_http_status(201)
+      end
+
+      it 'reports one whose query string is not UTF-8 and still sends the rest of the batch' do
+        not_utf8 = interacted.merge('source_uri': 'https://openstax.org/books/physics/pages/1-introduction?q=a%A0b')
+        expect(Raven).to receive(:capture_exception)
+          .with(kind_of(EncodingError), extra: { event_type: 'org.openstax.ec.interacted_element_v1' })
+        expect(KafkaClient).to receive(:async_produce).once.with(data: kind_of(String), topic: 'foo_topic')
+
+        post api_v0_events_path, params: { events: [{ data: not_utf8 }, { data: interacted }] }, as: :json
 
         expect(response).to have_http_status(201)
       end

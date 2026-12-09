@@ -103,6 +103,17 @@ RSpec.describe Api::V0::EventsController::KafkaData do
 
       expect(instance).to include(path: '/books/f%C3%ADsica/100%25-real')
     end
+
+    it 'escapes a second "#" and keeps the page' do
+      api_data[:source_uri] = 'https://openstax.org/k12/science?trk=feed-card#resources#1'
+
+      expect(instance).to include(
+        scheme: 'https',
+        host: 'openstax.org',
+        path: '/k12/science',
+        query: { 'trk' => ['feed-card'] }
+      )
+    end
   end
 
   # Map<string> fields

@@ -3,7 +3,7 @@
 class Api::V0::EventsController < Api::V0::BaseController
   # Errors that mean one event's data can't be stored. Resending won't fix them, so the event is
   # reported and skipped, and the rest of its batch still goes to Kafka.
-  REJECTED_EVENT_ERRORS = [Avro::SchemaValidator::ValidationError, URI::InvalidURIError].freeze
+  REJECTED_EVENT_ERRORS = [Avro::SchemaValidator::ValidationError, URI::InvalidURIError, EncodingError].freeze
 
   def create
     inbound_binding, error = bind(params.extract!(:events), Api::V0::Bindings::Events)
@@ -56,9 +56,9 @@ class Api::V0::EventsController < Api::V0::BaseController
     # The schema's map<string> fields. Clients send numbers and booleans in them (listIndex: 2).
     STRING_MAP_FIELDS = %i[target_attributes context_attributes].freeze
 
-    # What URI() rejects: anything outside RFC 3986, "[" and "]" outside an IPv6 host, and a "%"
-    # that doesn't start an escape.
-    URI_CHARACTERS_TO_ESCAPE = %r{[^A-Za-z0-9\-._~:/?#@!$&'()*+,;=%]|%(?!\h\h)}.freeze
+    # What URI() rejects on either side of the first "#": anything outside RFC 3986, "[" and "]"
+    # outside an IPv6 host, a "%" that doesn't start an escape, and another "#".
+    URI_CHARACTERS_TO_ESCAPE = %r{[^A-Za-z0-9\-._~:/?@!$&'()*+,;=%]|%(?!\h\h)}.freeze
 
     attr_reader :controller
 
@@ -96,11 +96,17 @@ class Api::V0::EventsController < Api::V0::BaseController
     end
 
     # Pages opened from links pasted out of chat answers arrive with extra characters attached
-    # (".../6-1-exponential-functions](https://...)"). Escape them so the event keeps its page.
+    # (".../6-1-exponential-functions](https://...)"), and some page URLs carry a second "#"
+    # (".../pages/12-1-what-is-social-psychology#0#0"). Escape them so the event keeps its page.
     def parse_uri(uri)
       URI(uri)
     rescue URI::InvalidURIError
-      URI(uri.strip.gsub(URI_CHARACTERS_TO_ESCAPE) { |char| char.bytes.map { |byte| format('%%%02X', byte) }.join })
+      before_fragment, hash, fragment = uri.strip.partition('#')
+      URI(percent_escape(before_fragment) + hash + percent_escape(fragment))
+    end
+
+    def percent_escape(string)
+      string.gsub(URI_CHARACTERS_TO_ESCAPE) { |char| char.bytes.map { |byte| format('%%%02X', byte) }.join }
     end
 
     def translate_uuids
