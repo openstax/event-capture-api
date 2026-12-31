@@ -175,7 +175,8 @@
         "id",
         "actor",
         "verb",
-        "object"
+        "object",
+        "timestamp"
       ],
       "properties": {
         "id": {

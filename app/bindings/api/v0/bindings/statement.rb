@@ -145,6 +145,10 @@ module Api::V0::Bindings
         invalid_properties.push('invalid value for "object", object cannot be nil.')
       end
 
+      if @timestamp.nil?
+        invalid_properties.push('invalid value for "timestamp", timestamp cannot be nil.')
+      end
+
       invalid_properties
     end
 
@@ -155,6 +159,7 @@ module Api::V0::Bindings
       return false if @actor.nil?
       return false if @verb.nil?
       return false if @object.nil?
+      return false if @timestamp.nil?
       true
     end
 

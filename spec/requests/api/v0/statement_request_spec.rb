@@ -31,7 +31,8 @@ RSpec.describe "XAPI endpoint", type: :request do
                 "en-US": "Example Activity"
               }
             }
-          }
+          },
+          "timestamp": "2026-12-27T10:24:31.058Z"
         }
       end
 
@@ -51,6 +52,28 @@ RSpec.describe "XAPI endpoint", type: :request do
         expect(response).to have_http_status(201)
       end
 
+      it "accepts a timestamp with an offset" do
+        expect(KafkaClient).to receive(:async_produce)
+        post "/api/v0/xapi/statements", params: valid_xapi_event.merge(timestamp: "2026-12-27T04:24:31-06:00"), as: :json
+        expect(response).to have_http_status(201)
+      end
+
+      [nil, "", "yesterday", "2026-12-27", "2026-13-45T10:24:31Z"].each do |timestamp|
+        it "rejects timestamp #{timestamp.inspect}, alone or in an array" do
+          expect(KafkaClient).not_to receive(:async_produce)
+          event = valid_xapi_event.merge(timestamp: timestamp)
+          [event, [event]].each do |body|
+            post "/api/v0/xapi/statements", params: body, as: :json
+            expect(response).to have_http_status(422)
+          end
+        end
+      end
+
+      it "rejects a statement with no timestamp" do
+        expect(KafkaClient).not_to receive(:async_produce)
+        post "/api/v0/xapi/statements", params: valid_xapi_event.except(:timestamp), as: :json
+        expect(response).to have_http_status(422)
+      end
     end
 
     context "with invalid xAPI event" do

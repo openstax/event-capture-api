@@ -3,7 +3,7 @@ class Api::V0::XapiSwagger
   include OpenStax::Swagger::SwaggerBlocksExtensions
 
   swagger_schema :Statement do
-    key :required, [:id, :actor, :verb, :object]
+    key :required, [:id, :actor, :verb, :object, :timestamp]
     property :id do
       key :type, :string
     end
